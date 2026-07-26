@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Camera 3D + 360 Viewer</title>
-    <script src="https://cesium.com/downloads/cesiumjs/releases/1.104/Cesium.js"></script>
-    <link href="https://cesium.com/downloads/cesiumjs/releases/1.104/Widgets/widgets.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <style>
         * {
@@ -68,7 +68,7 @@
             min-height: 400px;
         }
 
-        #cesiumContainer {
+        #mapContainer {
             width: 100%;
             height: 100%;
         }
@@ -145,9 +145,9 @@
     <div class="container">
         <!-- Cesium 3D Viewer -->
         <div class="panel">
-            <div class="panel-title">🗺️ Mapa 3D (Cesium)</div>
+            <div class="panel-title">🗺️ Mapa 3D (Leaflet)</div>
             <div class="panel-content">
-                <div id="cesiumContainer"></div>
+                <div id="mapContainer"></div>
             </div>
         </div>
 
@@ -186,24 +186,13 @@
     </div>
 
     <script>
-        // Cesium Token (free tier)
-        Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiI5YzMwODVkZi1hOWQ5LTQyNDgtYWM3Yi1jY2MyNDAyMGIyNGUiLCJpZCI6NzI0LCJpYXQiOjE2OTM0NTI5NzcsImV4cCI6Mjc2MjI3Njk3N30.HKJzFQ7SGhJh5LbXYNqOzMxvvSLlMYHWHBcLCy-eWQk';
+        // Initialize Leaflet Map
+        const map = L.map('mapContainer').setView([38.7223, -9.1393], 12);
 
-        // Initialize Cesium Viewer
-        const viewer = new Cesium.Viewer('cesiumContainer', {
-            terrainProvider: Cesium.createWorldTerrain(),
-            animation: false,
-            baseLayerPicker: false,
-            fullscreenButton: false,
-            vrButton: false,
-            geocoder: false,
-            homeButton: false,
-            infoBox: false,
-            sceneModePicker: false,
-            selectionIndicator: false,
-            timeline: false,
-            navigationHelpButton: false
-        });
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
 
         // Load LiDAR Captures
         fetch('/api/captures')
@@ -213,29 +202,19 @@
                 capturesList.innerHTML = '';
 
                 captures.forEach(capture => {
-                    // Add to Cesium map
-                    viewer.entities.add({
-                        position: Cesium.Cartesian3.fromDegrees(
-                            capture.coordinates.lon,
-                            capture.coordinates.lat,
-                            capture.coordinates.alt
-                        ),
-                        point: {
-                            pixelSize: 12,
-                            color: Cesium.Color.RED,
-                            outlineColor: Cesium.Color.WHITE,
-                            outlineWidth: 2
-                        },
-                        label: {
-                            text: capture.name,
-                            font: '12px sans-serif',
-                            fillColor: Cesium.Color.WHITE,
-                            outlineWidth: 2,
-                            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-                            verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-                            pixelOffset: new Cesium.Cartesian2(0, -20)
-                        }
-                    });
+                    // Add marker to map
+                    L.circleMarker([capture.coordinates.lat, capture.coordinates.lon], {
+                        radius: 10,
+                        fillColor: '#dc2626',
+                        color: '#fff',
+                        weight: 2,
+                        opacity: 1,
+                        fillOpacity: 0.8
+                    }).bindPopup(`
+                        <strong>${capture.name}</strong><br>
+                        📍 ${capture.location}<br>
+                        ☁️ ${capture.point_count.toLocaleString()} pontos
+                    `).addTo(map);
 
                     // Add to info panel
                     const item = document.createElement('div');
@@ -250,13 +229,6 @@
                     `;
                     capturesList.appendChild(item);
                 });
-
-                // Zoom to first capture
-                if (captures.length > 0) {
-                    viewer.flyTo(viewer.entities.getById('0'), {
-                        duration: 0
-                    });
-                }
             });
 
         // Initialize Three.js 360 Viewer (Mock)
