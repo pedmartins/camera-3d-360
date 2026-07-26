@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Camera 3D + 360 Viewer</title>
+    <script src="https://cesium.com/downloads/cesiumjs/releases/1.104/Cesium.js"></script>
+    <link href="https://cesium.com/downloads/cesiumjs/releases/1.104/Widgets/widgets.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f5f5;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 1.5rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .header h1 {
+            font-size: 1.5rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .header p {
+            font-size: 0.9rem;
+            opacity: 0.9;
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            padding: 1rem;
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        .panel {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel-title {
+            padding: 1rem;
+            background: #f9f9f9;
+            border-bottom: 1px solid #eee;
+            font-weight: 500;
+            font-size: 1rem;
+        }
+
+        .panel-content {
+            flex: 1;
+            position: relative;
+            min-height: 400px;
+        }
+
+        #cesiumContainer {
+            width: 100%;
+            height: 100%;
+        }
+
+        #viewer360Container {
+            width: 100%;
+            height: 100%;
+            background: #000;
+        }
+
+        .info-panel {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            padding: 1rem;
+        }
+
+        .info-section {
+            margin-bottom: 1.5rem;
+        }
+
+        .info-section h3 {
+            font-size: 0.9rem;
+            color: #667eea;
+            text-transform: uppercase;
+            margin-bottom: 0.5rem;
+        }
+
+        .capture-item {
+            background: #f9f9f9;
+            padding: 0.75rem;
+            border-radius: 4px;
+            margin-bottom: 0.5rem;
+            border-left: 3px solid #667eea;
+        }
+
+        .capture-name {
+            font-weight: 500;
+            margin-bottom: 0.25rem;
+        }
+
+        .capture-meta {
+            font-size: 0.8rem;
+            color: #666;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.9rem;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #10b981;
+        }
+
+        @media (max-width: 1024px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📍 Camera 3D + 360 Viewer</h1>
+        <p>Stream 2 PoC: Visualizador Cesium + Point Clouds + Viewer 360</p>
+    </div>
+
+    <div class="container">
+        <!-- Cesium 3D Viewer -->
+        <div class="panel">
+            <div class="panel-title">🗺️ Mapa 3D (Cesium)</div>
+            <div class="panel-content">
+                <div id="cesiumContainer"></div>
+            </div>
+        </div>
+
+        <!-- 360 Viewer -->
+        <div class="panel">
+            <div class="panel-title">🎥 Viewer 360 (Mock)</div>
+            <div class="panel-content">
+                <div id="viewer360Container"></div>
+            </div>
+        </div>
+
+        <!-- Info Panel (Full Width) -->
+        <div class="info-panel" style="grid-column: 1 / -1;">
+            <div class="info-section">
+                <h3>📊 Status</h3>
+                <div class="status">
+                    <div class="status-dot"></div>
+                    <span>Server Running</span>
+                </div>
+            </div>
+
+            <div class="info-section">
+                <h3>📦 Captures LiDAR Carregadas</h3>
+                <div id="capturesList">
+                    <p style="color: #999;">Carregando...</p>
+                </div>
+            </div>
+
+            <div class="info-section">
+                <h3>🎬 Videos 360 Disponíveis</h3>
+                <div id="videosList">
+                    <p style="color: #999;">Carregando...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Cesium Token (free tier)
+        Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiI5YzMwODVkZi1hOWQ5LTQyNDgtYWM3Yi1jY2MyNDAyMGIyNGUiLCJpZCI6NzI0LCJpYXQiOjE2OTM0NTI5NzcsImV4cCI6Mjc2MjI3Njk3N30.HKJzFQ7SGhJh5LbXYNqOzMxvvSLlMYHWHBcLCy-eWQk';
+
+        // Initialize Cesium Viewer
+        const viewer = new Cesium.Viewer('cesiumContainer', {
+            terrainProvider: Cesium.createWorldTerrain(),
+            animation: false,
+            baseLayerPicker: false,
+            fullscreenButton: false,
+            vrButton: false,
+            geocoder: false,
+            homeButton: false,
+            infoBox: false,
+            sceneModePicker: false,
+            selectionIndicator: false,
+            timeline: false,
+            navigationHelpButton: false
+        });
+
+        // Load LiDAR Captures
+        fetch('/api/captures')
+            .then(res => res.json())
+            .then(captures => {
+                const capturesList = document.getElementById('capturesList');
+                capturesList.innerHTML = '';
+
+                captures.forEach(capture => {
+                    // Add to Cesium map
+                    viewer.entities.add({
+                        position: Cesium.Cartesian3.fromDegrees(
+                            capture.coordinates.lon,
+                            capture.coordinates.lat,
+                            capture.coordinates.alt
+                        ),
+                        point: {
+                            pixelSize: 12,
+                            color: Cesium.Color.RED,
+                            outlineColor: Cesium.Color.WHITE,
+                            outlineWidth: 2
+                        },
+                        label: {
+                            text: capture.name,
+                            font: '12px sans-serif',
+                            fillColor: Cesium.Color.WHITE,
+                            outlineWidth: 2,
+                            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+                            verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+                            pixelOffset: new Cesium.Cartesian2(0, -20)
+                        }
+                    });
+
+                    // Add to info panel
+                    const item = document.createElement('div');
+                    item.className = 'capture-item';
+                    item.innerHTML = `
+                        <div class="capture-name">${capture.name}</div>
+                        <div class="capture-meta">
+                            📍 ${capture.location}<br>
+                            🎯 ${capture.coordinates.lat.toFixed(4)}, ${capture.coordinates.lon.toFixed(4)}<br>
+                            ☁️ ${capture.point_count.toLocaleString()} pontos
+                        </div>
+                    `;
+                    capturesList.appendChild(item);
+                });
+
+                // Zoom to first capture
+                if (captures.length > 0) {
+                    viewer.flyTo(viewer.entities.getById('0'), {
+                        duration: 0
+                    });
+                }
+            });
+
+        // Initialize Three.js 360 Viewer (Mock)
+        const container360 = document.getElementById('viewer360Container');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, container360.clientWidth / container360.clientHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(container360.clientWidth, container360.clientHeight);
+        container360.appendChild(renderer.domElement);
+
+        // Mock sphere with placeholder texture
+        const geometry = new THREE.SphereGeometry(100, 64, 64);
+        const canvas = document.createElement('canvas');
+        canvas.width = 2048;
+        canvas.height = 1024;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#2a3a4a';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 40px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('Mock 360 Video', canvas.width / 2, canvas.height / 2);
+
+        const texture = new THREE.CanvasTexture(canvas);
+        const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.BackSide });
+        const sphere = new THREE.Mesh(geometry, material);
+        scene.add(sphere);
+
+        camera.position.z = 0.1;
+
+        function animate360() {
+            requestAnimationFrame(animate360);
+            renderer.render(scene, camera);
+        }
+        animate360();
+
+        // Load 360 Videos
+        fetch('/api/360-videos')
+            .then(res => res.json())
+            .then(videos => {
+                const videosList = document.getElementById('videosList');
+                videosList.innerHTML = '';
+
+                videos.forEach(video => {
+                    const item = document.createElement('div');
+                    item.className = 'capture-item';
+                    item.innerHTML = `
+                        <div class="capture-name">${video.name}</div>
+                        <div class="capture-meta">
+                            📍 ${video.location}
+                        </div>
+                    `;
+                    videosList.appendChild(item);
+                });
+            });
+    </script>
+</body>
+</html>
